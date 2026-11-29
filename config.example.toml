@@ -1,0 +1,36 @@
+# Configuration for the analysis scripts.
+#
+# Copy this file to "config.toml" (same folder) and fill in your paths.
+# config.toml is ignored by git, so your personal paths are never published.
+#
+# Windows paths: use SINGLE quotes, then backslashes work as they are:
+#     input = 'C:\Users\me\Desktop\PHD Data\Input\SLA.csv'
+#
+# Full paths are easiest. Short forms also work:
+#   - input / output FILES given as a name only are looked up in data_dir
+#   - output FOLDERS given as a name only are created inside results_dir
+# Paths given on the command line override this file.
+
+[paths]
+data_dir    = ''    # base folder for input files     ('' = "PHD Data" on the Desktop)
+results_dir = ''    # base folder for output folders  ('' = a "results" folder in data_dir)
+
+# ---- src/sla_regression.py -------------------------------------------------
+[sla_regression]
+input      = ''     # SLA data (6 columns)
+output_dir = ''     # plots + tables ('' = results_dir\sla_regression)
+
+# ---- src/isotope_regression.py ---------------------------------------------
+[isotope_regression]
+input      = ''     # isotope data (10 columns)
+output_dir = ''     # plots + tables, sub-folders d13C_plant and iWUE
+
+# ---- src/leaf_photosynthesis_calc.py  (step 1: calculate Na, Vcmax, Jmax) ---
+[leaf_photosynthesis_calc]
+input  = ''         # isotope data (10 columns), usually the same file as above
+output = ''         # CSV with Na, Vcmax, Jmax  ('' = data_dir\leaf_photosynthesis.csv)
+
+# ---- src/leaf_photosynthesis_regression.py  (step 2: plots) ----------------
+[leaf_photosynthesis_regression]
+input      = ''     # the CSV from step 1 (after your N/A edits) – normally = output above
+output_dir = ''     # plots + tables, sub-folders Na, Vcmax and Jmax
