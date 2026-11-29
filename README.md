@@ -38,11 +38,11 @@ Run:
 ```
 python src/sla_regression.py              # analyses every .csv in data/
 python src/sla_regression.py my.csv       # specific file(s)
-python src/sla_regression.py my.csv -o out --no-ci --dpi 300
+python src/sla_regression.py my.csv -o out --ci --dpi 300   # --ci adds 95 % confidence bands
 ```
 
 Output in `results/<csv name>/`:
-- `plot_<treatment>.png` – one figure per treatment, limed vs. unlimed with 95 % confidence bands
+- `plot_<treatment>.png` – one figure per treatment, limed vs. unlimed; solid line = p ≤ 0.05, dotted line = p > 0.05
 - `all_treatments.png` – all treatments in one grid
 - `regression_results.csv` – slope (± SE, 95 % CI), intercept, R², p, n per treatment × lime
 - `lime_comparison.csv` – ANCOVA (`sla ~ co2 * lime`): do limed/unlimed slopes or levels differ?

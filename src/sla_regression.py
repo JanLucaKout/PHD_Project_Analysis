@@ -20,6 +20,7 @@ Usage:
 
 Outputs (per input file, in results/<file name>/):
     plot_<treatment>.png        one figure per fertilizer treatment
+                                (solid line: p <= 0.05, dotted line: p > 0.05)
     all_treatments.png          all treatments in one grid
     regression_results.csv      slope, intercept, R², p, n ... per treatment × lime
     lime_comparison.csv         test whether limed and unlimed slopes/intercepts differ
@@ -51,7 +52,8 @@ LIME_COLORS = {"L": "#1f77b4", "U": "#d62728"}
 LIME_MARKERS = {"L": "o", "U": "s"}
 X_LABEL = "Atmospheric CO$_2$ (ppm)"
 Y_LABEL = "SLA (cm$^2$ g$^{-1}$)"
-CI_LEVEL = 0.95  # confidence band around regression lines
+CI_LEVEL = 0.95  # confidence band around regression lines (only with --ci)
+ALPHA = 0.05     # p > ALPHA -> regression line drawn dotted
 
 
 # ----------------------------------------------------------------------------
@@ -150,7 +152,7 @@ def p_text(p):
 # ----------------------------------------------------------------------------
 # Plotting
 # ----------------------------------------------------------------------------
-def plot_treatment(ax, sub: pd.DataFrame, treatment: str, comparison: dict, show_ci=True):
+def plot_treatment(ax, sub: pd.DataFrame, treatment: str, comparison: dict, show_ci=False):
     x_min, x_max = sub["co2"].min(), sub["co2"].max()
     x_grid = np.linspace(x_min, x_max, 200)
     legend_lines = []
@@ -165,13 +167,12 @@ def plot_treatment(ax, sub: pd.DataFrame, treatment: str, comparison: dict, show
             continue
         r = fit_regression(d["co2"].values, d["sla"].values)
         fit, lo, hi = confidence_band(d["co2"].values, d["sla"].values, x_grid)
-        line, = ax.plot(x_grid, fit, color=color, linewidth=2, zorder=4)
+        significant = r["p_value"] <= ALPHA
+        line, = ax.plot(x_grid, fit, color=color, linewidth=2, zorder=4,
+                        linestyle="-" if significant else ":")
         if show_ci:
             ax.fill_between(x_grid, lo, hi, color=color, alpha=0.15, linewidth=0, zorder=2)
-        line.set_label(
-            f"{label}: y = {r['slope']:.3f}x + {r['intercept']:.1f}\n"
-            f"    R² = {r['r_squared']:.2f}, {p_text(r['p_value'])}, n = {r['n']}"
-        )
+        line.set_label(f"{label}: R² = {r['r_squared']:.2f}, {p_text(r['p_value'])}")
         legend_lines.append(line)
 
     title = pretty_treatment(treatment)
@@ -181,20 +182,13 @@ def plot_treatment(ax, sub: pd.DataFrame, treatment: str, comparison: dict, show
     ax.set_title(title, fontsize=11, fontweight="bold")
     ax.set_xlabel(X_LABEL)
     ax.set_ylabel(Y_LABEL)
-    ax.grid(alpha=0.3, linewidth=0.5)
     ax.legend(handles=legend_lines, fontsize=8, loc="upper right", frameon=True, framealpha=0.85)
-
-    if comparison:
-        ax.text(0.02, 0.03,
-                f"Slope difference L vs U: {p_text(comparison['p_slope_difference'])}",
-                transform=ax.transAxes, fontsize=8, color="0.3",
-                bbox=dict(facecolor="white", alpha=0.8, edgecolor="none", pad=2))
 
 
 # ----------------------------------------------------------------------------
 # Main pipeline
 # ----------------------------------------------------------------------------
-def analyse_file(csv_path: Path, out_root: Path, show_ci=True, dpi=200):
+def analyse_file(csv_path: Path, out_root: Path, show_ci=False, dpi=200):
     df = load_data(csv_path)
     out_dir = out_root / csv_path.stem
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -276,7 +270,7 @@ def main():
                         help="input CSV file(s) (default: every .csv in <project>/data)")
     parser.add_argument("-o", "--out", type=Path, default=PROJECT_ROOT / "results",
                         help="output folder (default: <project>/results)")
-    parser.add_argument("--no-ci", action="store_true", help="hide 95%% confidence bands")
+    parser.add_argument("--ci", action="store_true", help="show 95%% confidence bands")
     parser.add_argument("--dpi", type=int, default=200, help="image resolution (default 200)")
     args = parser.parse_args()
 
@@ -285,7 +279,7 @@ def main():
         parser.error(f"no CSV files given and none found in {DATA_DIR}")
 
     for csv_path in csv_files:
-        analyse_file(csv_path, args.out, show_ci=not args.no_ci, dpi=args.dpi)
+        analyse_file(csv_path, args.out, show_ci=args.ci, dpi=args.dpi)
 
 
 if __name__ == "__main__":
