@@ -69,7 +69,7 @@ Output in `output_dir`:
 
 ## 3. δ¹³C and iWUE vs. CO₂ regression (`src/isotope_regression.py`)
 Same plot style as above, with two analyses per fertilizer treatment:
-δ¹³C of plant matter vs. CO₂, and intrinsic water-use efficiency (iWUE) vs. CO₂.
+δ¹³C of plant matter vs. CO₂, intrinsic water-use efficiency (iWUE) vs. CO₂, and foliar nitrogen vs. CO₂.
 
 Input CSV columns (by position, header names may differ):
 
@@ -81,7 +81,7 @@ Input CSV columns (by position, header names may differ):
 | D | Lime status (`L` = limed, `U` = unlimed) |
 | E | Atmospheric CO₂ in ppm (x-axis) |
 | F | δ¹³C of atmospheric CO₂ in ‰ |
-| G | Foliar nitrogen in mg |
+| G | Foliar nitrogen in mg (y-axis, analysis 3) |
 | H | SLA in cm²/g |
 | I | δ¹³C of plant matter in ‰ (y-axis, analysis 1) |
 | J | iWUE in µmol/mol (y-axis, analysis 2) |
@@ -91,9 +91,9 @@ Run:
 python src/isotope_regression.py            # input / output_dir from config.toml
 ```
 
-Output in `output_dir/d13C_plant/` and `output_dir/iWUE/`, each with the same files as above.
+Output in `output_dir/d13C_plant/`, `output_dir/iWUE/` and `output_dir/Foliar_N/`, each with the same files as above.
 For δ¹³C (negative values) `percent_change` refers to the size of the value: −9 % means the value became more negative.
-To plot another column against CO₂ (e.g. foliar N or δ¹³C of atmospheric CO₂), add a line to `ANALYSES` in the script.
+To plot another column against CO₂ (e.g. SLA or δ¹³C of atmospheric CO₂), add a line to `ANALYSES` in the script.
 
 ## 4. Make a shareable fake copy of a data file (`src/garble_csv.py`)
 Creates a CSV with the **same structure** as a real data file but **no real measurements**, e.g. to develop or debug the scripts with someone who must not see the data.
