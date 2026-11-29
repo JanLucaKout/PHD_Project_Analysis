@@ -105,3 +105,21 @@ python src/garble_csv.py input.csv --keep E --garble Plot     # override which c
 - **Replaced:** every other numeric column, with newly generated random values: a random trend over the years plus noise, per plot and lime level. Columns with one value per year (atmospheric CO₂, atmospheric δ¹³C) get one random value per year. The number of missing values is kept, their positions are random.
 - Only a blurred, rounded value range per column is taken from the real data (none with `--no-range`). The random generator is seeded freshly every run and the seed is not stored, so the original values cannot be recovered.
 - The script prints which columns were kept and which were replaced. **Always check that list and the output file before sharing it.**
+
+## 5. Leaf N per area, Vcmax and Jmax (`src/leaf_photosynthesis.py`)
+Calculates Na, Vcmax and Jmax for every row of the isotope data files (same 10-column layout and `isotope_files` config entry as section 3; used columns: E = CO₂, G = foliar N, H = SLA) and plots each against atmospheric CO₂, limed vs. unlimed per fertilizer treatment.
+
+| Variable | Formula | Unit |
+|---|---|---|
+| Na | Foliar N / SLA | g N m⁻² |
+| Vcmax | 50 × Na × e^(−0.0009 × (Ca − 280)) | µmol m⁻² s⁻¹ |
+| Jmax | 1.8 × Vcmax | µmol m⁻² s⁻¹ |
+
+SLA is converted from cm² g⁻¹ to m² g⁻¹. The unit of the foliar N column is set with `N_UNIT` at the top of the script (`fraction` = g N g⁻¹, default; `percent`; `mg_per_g`); a warning appears if Na looks implausible. The constants (50, 0.0009, 280, 1.8) are also settings at the top of the script.
+
+```
+python src/leaf_photosynthesis.py           # files from config.toml
+python src/leaf_photosynthesis.py my.csv
+```
+
+Output in `<results_dir>/<csv name>/`: `leaf_traits.csv` (input + Na, Vcmax, Jmax) and regression plots/tables vs. CO₂ in `Na/`, `Vcmax/`, `Jmax/`.
