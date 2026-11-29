@@ -9,15 +9,23 @@ pip install -r requirements.txt
 ## Data location and configuration
 The data is confidential and is kept **outside** this project. Results are written next to the data by default, because the plots and tables contain the data points.
 
-Paths are set in **`config.toml`** in the project root:
+Input files and output folders are set **per script** in **`config.toml`** in the project root:
 1. Copy `config.example.toml` to `config.toml` (it is ignored by git, so your paths stay private).
-2. Fill in `data_dir` (folder with the CSV files) and optionally `results_dir`.
-3. Optionally list exactly which files each script should analyse (`sla_files`, `isotope_files`); file names alone are looked up in `data_dir`.
+2. Fill in the `input` file and `output_dir` folder of each script:
 
-Write Windows paths in single quotes, e.g. `data_dir = 'C:\Users\me\Desktop\PHD Data'`.
-Without a config the scripts use a folder `PHD Data` on the Desktop. CSV paths and `-o <folder>` given on the command line override the config.
+| Section in `config.toml` | Script | Input | Output |
+|---|---|---|---|
+| `[sla_regression]` | `sla_regression.py` | SLA data (6 columns) | `output_dir` folder |
+| `[isotope_regression]` | `isotope_regression.py` | isotope data (10 columns) | `output_dir` folder |
+| `[leaf_photosynthesis_calc]` | `leaf_photosynthesis_calc.py` | isotope data (10 columns) | `output` **file** (13 columns: input + Na, Vcmax, Jmax) |
+| `[leaf_photosynthesis_regression]` | `leaf_photosynthesis_regression.py` | the CSV from `leaf_photosynthesis_calc.py` (13 columns) | `output_dir` folder |
 
-If no file list is set, both regression scripts pick only the CSV files in `data_dir` with their own column layout (6 or 10 columns), so both kinds of file can sit side by side. Shared code lives in `src/regression_core.py`.
+Write Windows paths in single quotes, e.g. `input = 'C:\Users\me\Desktop\PHD Data\SLA.csv'`.
+Full paths are easiest. Short forms work too: a file given by name only is looked up in `data_dir`, a folder given by name only is created inside `results_dir` (both set under `[paths]`). CSV paths and `-o` given on the command line override the config.
+
+**Faulty data points:** write `N/A` (or `NA`, or leave the cell empty) instead of the value. These points are left out of the calculations and regressions. CSV files saved by a German Excel (`;` separator, decimal comma) are read correctly too.
+
+Shared code lives in `src/regression_core.py`.
 
 ## 1. Leaf area by background exclusion (`src/leaf_area_calculation.py`)
 Calculate the desired area in images by filtering out the Background using HSV-Values.
@@ -45,19 +53,18 @@ Input CSV columns (by position, header names may differ):
 | E | Atmospheric CO₂ (x-axis) |
 | F | SLA in cm²/g (y-axis) |
 
-Missing values may be `NA` or empty.
+Faulty values: `N/A`.
 
 Run:
 ```
-python src/sla_regression.py              # files from config.toml
-python src/sla_regression.py my.csv       # specific file(s)
-python src/sla_regression.py my.csv -o out --ci --dpi 300   # --ci adds 95 % confidence bands
+python src/sla_regression.py              # input / output_dir from config.toml
+python src/sla_regression.py my.csv -o out --ci --dpi 300   # override config; --ci adds 95 % confidence bands
 ```
 
-Output in `<results_dir>/<csv name>/`:
+Output in `output_dir`:
 - `plot_<treatment>.png` – one figure per treatment, limed vs. unlimed; solid line = p ≤ 0.05, dotted line = p > 0.05
 - `all_treatments.png` – all treatments in one grid
-- `regression_results.csv` – slope (± SE, 95 % CI), intercept, R², p, n per treatment × lime
+- `regression_results.csv` – per treatment × lime: slope (± SE, 95 % CI), intercept, R², p, n, and the total change of the regression line from the lowest to the highest CO₂ value: `fit_start`, `fit_end` and `percent_change` (in %)
 - `lime_comparison.csv` – ANCOVA (`sla ~ co2 * lime`): do limed/unlimed slopes or levels differ?
 
 ## 3. δ¹³C and iWUE vs. CO₂ regression (`src/isotope_regression.py`)
@@ -81,13 +88,11 @@ Input CSV columns (by position, header names may differ):
 
 Run:
 ```
-python src/isotope_regression.py            # files from config.toml
-python src/isotope_regression.py my.csv     # specific file(s)
+python src/isotope_regression.py            # input / output_dir from config.toml
 ```
 
-Output in `<results_dir>/<csv name>/d13C_plant/` and `.../iWUE/`, each with the same files as above.
-All regression plots show the total % change of each regression line (from the first to the last CO₂ value) at its right end, in the line's color and semi-transparent; the values are in `regression_results.csv` (`fit_start`, `fit_end`, `pct_change`). For δ¹³C (negative values) the % refers to the absolute value: a positive % means the value increased, i.e. became less negative.
-To switch the % labels on or off for an analysis, change the last value of its line in `ANALYSES`.
+Output in `output_dir/d13C_plant/` and `output_dir/iWUE/`, each with the same files as above.
+For δ¹³C (negative values) `percent_change` refers to the size of the value: −9 % means the value became more negative.
 To plot another column against CO₂ (e.g. foliar N or δ¹³C of atmospheric CO₂), add a line to `ANALYSES` in the script.
 
 ## 4. Make a shareable fake copy of a data file (`src/garble_csv.py`)
@@ -106,8 +111,9 @@ python src/garble_csv.py input.csv --keep E --garble Plot     # override which c
 - Only a blurred, rounded value range per column is taken from the real data (none with `--no-range`). The random generator is seeded freshly every run and the seed is not stored, so the original values cannot be recovered.
 - The script prints which columns were kept and which were replaced. **Always check that list and the output file before sharing it.**
 
-## 5. Leaf N per area, Vcmax and Jmax (`src/leaf_photosynthesis.py`)
-Calculates Na, Vcmax and Jmax for every row of the isotope data files (same 10-column layout and `isotope_files` config entry as section 3; used columns: E = CO₂, G = foliar N, H = SLA) and plots each against atmospheric CO₂, limed vs. unlimed per fertilizer treatment.
+## 5. Leaf N per area, Vcmax and Jmax (two steps)
+### Step 1 – calculate (`src/leaf_photosynthesis_calc.py`)
+Calculates Na, Vcmax and Jmax for every row of the isotope data (10 columns as in section 3; used: E = CO₂, G = foliar N, H = SLA) and saves them in a CSV file.
 
 | Variable | Formula | Unit |
 |---|---|---|
@@ -115,11 +121,24 @@ Calculates Na, Vcmax and Jmax for every row of the isotope data files (same 10-c
 | Vcmax | 50 × Na × e^(−0.0009 × (Ca − 280)) | µmol m⁻² s⁻¹ |
 | Jmax | 1.8 × Vcmax | µmol m⁻² s⁻¹ |
 
-SLA is converted from cm² g⁻¹ to m² g⁻¹. The unit of the foliar N column is set with `N_UNIT` at the top of the script (`fraction` = g N g⁻¹, default; `percent`; `mg_per_g`); a warning appears if Na looks implausible. The constants (50, 0.0009, 280, 1.8) are also settings at the top of the script.
+SLA is converted from cm² g⁻¹ to m² g⁻¹. The unit of the foliar N column is set with `N_UNIT` at the top of the script (`fraction` = g N g⁻¹, default; `percent`; `mg_per_g`); a warning appears if Na looks implausible. The constants (50, 0.0009, 280, 1.8) are also settings there. If foliar N, SLA or CO₂ of a row is N/A, its Na, Vcmax and Jmax are N/A.
+
+Output CSV (13 columns): the 10 input columns unchanged, then `Na_(gN_m2)`, `Vcmax_(umol_m2_s)`, `Jmax_(umol_m2_s)` (columns K, L, M).
+An existing output file is **not overwritten** (it may contain your manual edits); use `--overwrite` to replace it.
 
 ```
-python src/leaf_photosynthesis.py           # files from config.toml
-python src/leaf_photosynthesis.py my.csv
+python src/leaf_photosynthesis_calc.py              # input / output from config.toml
+python src/leaf_photosynthesis_calc.py --overwrite
 ```
 
-Output in `<results_dir>/<csv name>/`: `leaf_traits.csv` (input + Na, Vcmax, Jmax) and regression plots/tables vs. CO₂ in `Na/`, `Vcmax/`, `Jmax/`.
+### Check / edit the CSV
+Open the CSV from step 1 and set faulty values to `N/A`. Each of Na, Vcmax and Jmax is used as it is in the file, so to remove a point from all three plots, set all three to `N/A`.
+
+### Step 2 – regressions (`src/leaf_photosynthesis_regression.py`)
+Plots Na, Vcmax and Jmax against atmospheric CO₂, limed vs. unlimed per fertilizer treatment, from the (edited) CSV of step 1. Can be run again any time after further edits.
+
+```
+python src/leaf_photosynthesis_regression.py        # input / output_dir from config.toml
+```
+
+Output in `output_dir/Na/`, `output_dir/Vcmax/` and `output_dir/Jmax/`, each with the same files as in section 2 (incl. `percent_change`).

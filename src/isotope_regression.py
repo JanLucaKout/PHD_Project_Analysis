@@ -19,27 +19,28 @@ Expected CSV layout (10 columns, ORDER matters, header names may differ):
     I: δ13C of plant matter (‰)              -> y-axis, analysis 1
     J: Intrinsic water-use efficiency (µmol mol⁻¹) -> y-axis, analysis 2
 
-Missing values written as "NA" (or empty) are dropped per regression.
+Faulty / missing values written as N/A (or NA, or empty) are left out of the regression.
 
 Usage:
-    python src/isotope_regression.py                  # files from config.toml (or every 10-column .csv in the data folder)
-    python src/isotope_regression.py my.csv           # specific file(s)
-    python src/isotope_regression.py my.csv -o out_dir --ci
+    python src/isotope_regression.py                  # input / output_dir from config.toml [isotope_regression]
+    python src/isotope_regression.py my.csv -o out_dir
+    python src/isotope_regression.py --ci             # with 95 % confidence bands
 
-Outputs (per input file, in <results_dir>/<file name>/<analysis>/;
-results_dir is set in config.toml, default: <data folder>/results):
+Outputs (in output_dir):
     d13C_plant/   and   iWUE/   each containing
         plot_<treatment>.png      one figure per fertilizer treatment
                                   (solid line: p <= 0.05, dotted line: p > 0.05)
         all_treatments.png        all treatments in one grid
-        regression_results.csv    slope, intercept, R², p, n ... per treatment × lime
+        regression_results.csv    slope, intercept, R², p, n and total % change
+                                  (percent_change) per treatment × lime
         lime_comparison.csv       test whether limed and unlimed slopes/intercepts differ
 """
 
 import argparse
 
-from regression_core import add_common_args, analyse_variable, find_csv_files
+from regression_core import add_common_args, analyse_variable, load_inputs, output_dirs
 
+NAME = "isotope_regression"  # section in config.toml
 COLUMNS = ["year", "plot", "treatment", "lime", "co2",
            "d13c_atm", "foliar_n", "sla", "d13c_plant", "iwue"]
 NUMERIC = ["co2", "d13c_atm", "foliar_n", "sla", "d13c_plant", "iwue"]
@@ -47,15 +48,14 @@ NUMERIC = ["co2", "d13c_atm", "foliar_n", "sla", "d13c_plant", "iwue"]
 X = "co2"
 X_LABEL = "Atmospheric CO$_2$ (ppm)"
 
-# Analyses to run: (column, y-axis label, output sub-folder, figure title, show % change)
-# show % change = True writes the total % change of each regression line (first to
-# last CO2 value) at the right edge of the plot, in the line's color.
+# Analyses to run: (column, y-axis label, output sub-folder, figure title, y-axis range)
+# y-axis range: (min, max), or None for an automatic range
 # To plot another column against CO2 (e.g. foliar_n, sla, d13c_atm), add a line here.
 ANALYSES = [
     ("d13c_plant", "δ$^{13}$C (‰)", "d13C_plant",
-     "δ$^{13}$C vs. atmospheric CO$_2$ – limed vs. unlimed", True),
+     "δ$^{13}$C vs. atmospheric CO$_2$ – limed vs. unlimed", (-32, -22)),
     ("iwue", "iWUE (µmol mol$^{-1}$)", "iWUE",
-     "Intrinsic water-use efficiency vs. atmospheric CO$_2$ – limed vs. unlimed", True),
+     "Intrinsic water-use efficiency vs. atmospheric CO$_2$ – limed vs. unlimed", (25, 110)),
 ]
 
 
@@ -65,18 +65,14 @@ def main():
     add_common_args(parser)
     args = parser.parse_args()
 
-    files = find_csv_files(args.csv, COLUMNS, NUMERIC, config_key="isotope_files")
-    if not files:
-        parser.error("no matching 10-column CSV files found")
-
-    for path, df in files:
+    files = load_inputs(args.csv, NAME, COLUMNS, NUMERIC)
+    for (path, df), out_root in zip(files, output_dirs(files, args.out, NAME)):
         print(f"\n{path.name}: {len(df)} rows, {df['treatment'].nunique()} treatments")
-        for col, y_label, folder, title, show_pct in ANALYSES:
+        for col, y_label, folder, title, y_limits in ANALYSES:
             print(f"  {col}: {df[col].isna().sum()} missing values")
-            out_dir = args.out / path.stem / folder
-            analyse_variable(df, X, col, X_LABEL, y_label, out_dir, title,
-                             show_ci=args.ci, dpi=args.dpi, show_pct=show_pct)
-        print(f"\nResults written to: {(args.out / path.stem).resolve()}")
+            analyse_variable(df, X, col, X_LABEL, y_label, out_root / folder, title,
+                             show_ci=args.ci, dpi=args.dpi, y_limits=y_limits)
+        print(f"\nResults written to: {out_root.resolve()}")
 
 
 if __name__ == "__main__":
